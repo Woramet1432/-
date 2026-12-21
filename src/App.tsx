@@ -11,6 +11,7 @@ import {
   Move,
   Lock,
   Link2,
+  Undo2,
 } from 'lucide-react';
 import {
   PosterConfig,
@@ -28,6 +29,7 @@ import {
 import { PosterCanvas } from './components/PosterCanvas';
 import { InspectorPanel, InspectorTab } from './components/InspectorPanel';
 import { ShareModal } from './components/ShareModal';
+import { MobileTableNudgeBar } from './components/MobileTableNudgeBar';
 import { PlanSnapshot, readPlanFromUrlHash } from './utils/sharePlan';
 
 const STORAGE_KEY = 'siam_steel_banquet_state_v1';
@@ -99,10 +101,27 @@ export default function App() {
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const [dragEnabled, setDragEnabled] = useState(true);
   const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [history, setHistory] = useState<TableItem[][]>([]);
 
   const [zoom, setZoom] = useState(0.76);
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
   const [isExporting, setIsExporting] = useState(false);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
+
+  const pushHistory = (snapshot: TableItem[]) => {
+    setHistory((prev) => [...prev.slice(-24), snapshot]);
+  };
+
+  const handleUndo = () => {
+    setHistory((prev) => {
+      if (prev.length === 0) return prev;
+      const previousTables = prev[prev.length - 1];
+      setTables(previousTables);
+      return prev.slice(0, -1);
+    });
+    showToast('ย้อนกลับตำแหน่ง/การแก้ไขก่อนหน้าแล้ว');
+  };
 
   useEffect(() => {
     if (initial.loadedFromLink) {
@@ -141,6 +160,52 @@ export default function App() {
     return () => window.removeEventListener('resize', handleFitScreen);
   }, []);
 
+  // Native smooth two-finger pinch-to-zoom on mobile touchscreens
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+
+    let startDist = 0;
+    let startZoom = 1;
+
+    const getDist = (t: TouchList) =>
+      Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        startDist = getDist(e.touches);
+        startZoom = zoomRef.current;
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length === 2 && startDist > 0) {
+        e.preventDefault();
+        const scaleRatio = getDist(e.touches) / startDist;
+        const nextZoom = Math.min(1.5, Math.max(0.32, startZoom * scaleRatio));
+        setZoom(Number(nextZoom.toFixed(2)));
+      }
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) {
+        startDist = 0;
+      }
+    };
+
+    el.addEventListener('touchstart', onTouchStart, { passive: true });
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
+    el.addEventListener('touchend', onTouchEnd, { passive: true });
+    el.addEventListener('touchcancel', onTouchEnd, { passive: true });
+
+    return () => {
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+      el.removeEventListener('touchend', onTouchEnd);
+      el.removeEventListener('touchcancel', onTouchEnd);
+    };
+  }, []);
+
   const theme = POSTER_THEMES[themeId];
 
   // Search matching table IDs
@@ -160,9 +225,7 @@ export default function App() {
   const handleSelectTable = (id: string) => {
     setSelectedTableId(id);
     setInspectorTab('table');
-    if (window.innerWidth < 1024) {
-      setMobilePanelOpen(true);
-    }
+    // On mobile, show the sleek compact bottom nudge bar instead of covering the chart with a full drawer!
   };
 
   const handleToggleZoneFilter = (zone: ZoneKey) => {
@@ -173,12 +236,28 @@ export default function App() {
     setTables((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
   };
 
+  const handleNudgeTable = (id: string, dx: number, dy: number) => {
+    pushHistory(tables);
+    setTables((prev) =>
+      prev.map((t) =>
+        t.id === id
+          ? {
+              ...t,
+              offsetX: Math.round((t.offsetX ?? 0) + dx),
+              offsetY: Math.round((t.offsetY ?? 0) + dy),
+            }
+          : t
+      )
+    );
+  };
+
   const handleAddTable = (payload: {
     displayNumber: string;
     label: string;
     zone: ZoneKey;
     seats: number;
   }) => {
+    pushHistory(tables);
     const occupied = new Set(
       tables
         .filter((t) => t.col >= 1 && t.col <= 6)
@@ -213,10 +292,11 @@ export default function App() {
     };
     setTables((prev) => [...prev, newTable]);
     setSelectedTableId(uniqueId);
-    showToast(`เพิ่มโต๊ะ ${payload.displayNumber} เรียบร้อยแล้ว ลากย้ายตำแหน่งได้เลย`);
+    showToast(`เพิ่มโต๊ะ ${payload.displayNumber} เรียบร้อยแล้ว`);
   };
 
   const handleDeleteTable = (id: string) => {
+    pushHistory(tables);
     const target = tables.find((t) => t.id === id);
     setTables((prev) => prev.filter((t) => t.id !== id));
     if (selectedTableId === id) {
@@ -232,6 +312,7 @@ export default function App() {
   };
 
   const handleResetPositions = () => {
+    pushHistory(tables);
     setTables((prev) => prev.map((t) => ({ ...t, offsetX: 0, offsetY: 0 })));
     showToast('จัดตำแหน่งโต๊ะทั้งหมดกลับเข้าแถวเรียบร้อยแล้ว');
   };
@@ -242,6 +323,7 @@ export default function App() {
   );
 
   const handleSwapTables = (idA: string, idB: string) => {
+    pushHistory(tables);
     setTables((prev) => {
       const a = prev.find((t) => t.id === idA);
       const b = prev.find((t) => t.id === idB);
@@ -494,6 +576,17 @@ export default function App() {
                 </button>
                 <button
                   type="button"
+                  onClick={handleUndo}
+                  disabled={history.length === 0}
+                  className="inline-flex items-center gap-1 px-2 py-1.5 md:py-1 rounded border border-[#d6dee8] bg-white text-[11.5px] font-semibold text-slate-700 hover:text-[#0C1654] disabled:opacity-35 disabled:cursor-not-allowed whitespace-nowrap transition-colors cursor-pointer"
+                  title="ย้อนกลับการแก้ไขล่าสุด"
+                  aria-label="ย้อนกลับ"
+                >
+                  <Undo2 className="w-3 h-3" />
+                  <span className="hidden sm:inline">ย้อนกลับ</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => setDragEnabled((v) => !v)}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 md:py-1 rounded border text-[11.5px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                     dragEnabled
@@ -555,7 +648,10 @@ export default function App() {
           {/* Scrollable Poster Stage */}
           <div
             ref={viewportRef}
-            className="print-container flex-1 overflow-auto studio-desk-bg p-2.5 sm:p-5 lg:p-8 flex justify-center items-start"
+            className={`print-container flex-1 overflow-auto studio-desk-bg p-2.5 sm:p-5 lg:p-8 flex justify-center items-start ${
+              selectedTableId ? 'pb-[148px] lg:pb-8' : ''
+            }`}
+            style={{ touchAction: 'pan-x pan-y' }}
           >
             <div
               className="print-poster-scaler shrink-0"
@@ -583,6 +679,7 @@ export default function App() {
                   dragEnabled={dragEnabled}
                   zoom={zoom}
                   onSelectTable={handleSelectTable}
+                  onBeforeTableDrag={() => pushHistory(tables)}
                   onMoveTable={handleMoveTable}
                   onToggleZoneFilter={handleToggleZoneFilter}
                   posterRef={posterRef}
@@ -665,6 +762,30 @@ export default function App() {
         )}
       </div>
 
+      {/* Mobile Compact Bottom Nudge Bar when a table is selected */}
+      {selectedTableId && !mobilePanelOpen && !shareModalOpen && (() => {
+        const selected = tables.find((t) => t.id === selectedTableId);
+        if (!selected) return null;
+        return (
+          <MobileTableNudgeBar
+            table={selected}
+            paletteMode={decorations.paletteMode}
+            canUndo={history.length > 0}
+            onUndo={handleUndo}
+            onNudge={(dx, dy) => handleNudgeTable(selected.id, dx, dy)}
+            onResetPosition={() => {
+              pushHistory(tables);
+              handleUpdateTable(selected.id, { offsetX: 0, offsetY: 0 });
+            }}
+            onOpenFullEditor={() => {
+              setInspectorTab('table');
+              setMobilePanelOpen(true);
+            }}
+            onClose={() => setSelectedTableId(null)}
+          />
+        );
+      })()}
+
       {/* Zero-login Share Link & JSON Backup Modal */}
       <ShareModal
         open={shareModalOpen}
@@ -676,7 +797,11 @@ export default function App() {
 
       {/* Subtle transient feedback toast */}
       {exportNotice && (
-        <div className="no-print fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-md bg-[#0C1654] text-white text-xs font-medium shadow-lg">
+        <div
+          className={`no-print fixed left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-md bg-[#0C1654] text-white text-xs font-medium shadow-lg whitespace-nowrap max-w-[92vw] truncate ${
+            selectedTableId ? 'bottom-[142px] lg:bottom-5' : 'bottom-5'
+          }`}
+        >
           {exportNotice}
         </div>
       )}

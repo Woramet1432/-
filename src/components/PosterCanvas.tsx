@@ -42,6 +42,7 @@ interface PosterCanvasProps {
   dragEnabled: boolean;
   zoom: number;
   onSelectTable: (tableId: string) => void;
+  onBeforeTableDrag?: () => void;
   onMoveTable: (tableId: string, offsetX: number, offsetY: number) => void;
   onToggleZoneFilter: (zone: ZoneKey) => void;
   posterRef: React.RefObject<HTMLDivElement | null>;
@@ -105,6 +106,7 @@ export const PosterCanvas: React.FC<PosterCanvasProps> = ({
   dragEnabled,
   zoom,
   onSelectTable,
+  onBeforeTableDrag,
   onMoveTable,
   onToggleZoneFilter,
   posterRef,
@@ -125,6 +127,7 @@ export const PosterCanvas: React.FC<PosterCanvasProps> = ({
 
   const handleDragStart = useCallback(
     (tableId: string) => {
+      onBeforeTableDrag?.();
       const board = boardRef.current;
       if (!board) return;
 
@@ -174,7 +177,7 @@ export const PosterCanvas: React.FC<PosterCanvasProps> = ({
         others,
       };
     },
-    [tableMap]
+    [tableMap, onBeforeTableDrag]
   );
 
   const handleGuidedMove = useCallback(

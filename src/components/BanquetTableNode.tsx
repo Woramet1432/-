@@ -58,7 +58,12 @@ export const BanquetTableNode: React.FC<BanquetTableNodeProps> = ({
   const offsetY = table.offsetY ?? 0;
 
   const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (!dragEnabled || e.button !== 0) return;
+    if (!dragEnabled) return;
+    const isTouch = e.pointerType === 'touch';
+    // On touch screens, only drag the already-selected table so scrolling/tapping never scrambles neighbors!
+    if (isTouch && !isSelected) return;
+    if (!isTouch && e.button !== 0) return;
+
     e.currentTarget.setPointerCapture(e.pointerId);
     dragStateRef.current = {
       pointerId: e.pointerId,
@@ -76,7 +81,8 @@ export const BanquetTableNode: React.FC<BanquetTableNodeProps> = ({
 
     const rawDx = e.clientX - state.startX;
     const rawDy = e.clientY - state.startY;
-    if (!state.moved && Math.hypot(rawDx, rawDy) < DRAG_THRESHOLD_PX) {
+    const threshold = e.pointerType === 'touch' ? 6 : DRAG_THRESHOLD_PX;
+    if (!state.moved && Math.hypot(rawDx, rawDy) < threshold) {
       return;
     }
 
@@ -113,15 +119,18 @@ export const BanquetTableNode: React.FC<BanquetTableNodeProps> = ({
   };
 
   const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
-    // When drag is enabled, pointerup already handles selection cleanly
-    if (dragEnabled && e.detail > 0) return;
+    // Prevent duplicate select when pointerup already fired on mouse drag-enabled tables
+    if (dragEnabled && e.detail > 0 && dragStateRef.current === null && isSelected) return;
     onSelect(table.id);
   };
+
+  // Only block native touch scroll when drag is enabled AND this specific table is actively selected
+  const lockTouchScroll = dragEnabled && isSelected;
 
   const wrapperStyle: React.CSSProperties = {
     transform: `translate(${offsetX}px, ${offsetY}px)`,
     cursor: !dragEnabled ? 'pointer' : isDragging ? 'grabbing' : 'grab',
-    touchAction: dragEnabled ? 'none' : 'auto',
+    touchAction: lockTouchScroll ? 'none' : 'pan-x pan-y',
     zIndex: isDragging ? 60 : isSelected ? 30 : 10,
   };
 
