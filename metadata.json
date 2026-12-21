@@ -1,0 +1,6 @@
+{
+  "name": "Siam Steel Banquet Floor Plan",
+  "description": "โปรแกรมออกแบบและตกแต่งแผงผังโต๊ะงานเลี้ยงบริษัท สยามสตีลเซอร์วิสเซ็นเตอร์ จำกัด พร้อมแก้ไขรายชื่อแผนก เลือกธีม ค้นหาโต๊ะ พิมพ์และดาวน์โหลดรูปความละเอียดสูง",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

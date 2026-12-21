@@ -1,0 +1,99 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Playfair Display", "IBM Plex Sans Thai", Georgia, serif;
+  --font-sans: "IBM Plex Sans Thai", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle dot pattern for the studio desk surrounding the poster */
+.studio-desk-bg {
+  background-color: #e9edf4;
+  background-image: radial-gradient(rgba(12, 22, 84, 0.08) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* Crisp custom scrollbars for sidebar & canvas */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(12, 22, 84, 0.18);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(12, 22, 84, 0.32);
+}
+
+/* Print layout: clean full-page portrait poster */
+@media print {
+  @page {
+    size: A3 portrait;
+    margin: 6mm;
+  }
+
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-container {
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: transparent !important;
+  }
+
+  .print-poster-scaler {
+    transform: none !important;
+    margin: 0 auto !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    width: auto !important;
+    min-height: 0 !important;
+    max-width: 100% !important;
+  }
+
+  .print-poster-inner {
+    transform: none !important;
+    width: 920px !important;
+    margin: 0 auto !important;
+  }
+
+  .print-poster-frame {
+    box-shadow: none !important;
+    border-radius: 0 !important;
+  }
+}
